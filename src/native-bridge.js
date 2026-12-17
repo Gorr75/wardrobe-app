@@ -1,5 +1,7 @@
 import { App } from '@capacitor/app';
-import { Capacitor } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
+
+const BoutiqueLocation = registerPlugin('BoutiqueLocation');
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Haptics, ImpactStyle } from '@capacitor/haptics';
 import { Share } from '@capacitor/share';
@@ -65,8 +67,40 @@ async function pickContactNative() {
   }
 }
 
+function locationError(err) {
+  const blob = `${err?.code || ''} ${err?.message || err || ''}`;
+  const denied = err?.code === 1 || err?.code === 'denied' || /denied|permission/i.test(blob);
+  const timeout = err?.code === 3 || err?.code === 'timeout' || /timeout/i.test(blob);
+  const wrapped = new Error(denied ? 'denied' : timeout ? 'timeout' : 'unavailable');
+  wrapped.code = denied ? 1 : timeout ? 3 : 2;
+  return wrapped;
+}
+
 window.BoutiqueNative = {
   isNative,
+  platform: Capacitor.getPlatform(),
+
+  async currentPosition() {
+    if (!isNative || Capacitor.getPlatform() !== 'ios') {
+      throw locationError({ code: 2, message: 'unavailable' });
+    }
+    try {
+      const loc = await BoutiqueLocation.currentLocation();
+      const lat = Number(loc?.lat);
+      const lng = Number(loc?.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        throw locationError({ code: 2, message: 'unavailable' });
+      }
+      return {
+        lat,
+        lng,
+        accuracy: Number(loc?.accuracy) || 0,
+      };
+    } catch (err) {
+      if (err?.code === 1 || err?.code === 2 || err?.code === 3) throw err;
+      throw locationError(err);
+    }
+  },
 
   hideSplash: hideNativeSplash,
 

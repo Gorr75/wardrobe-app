@@ -3,6 +3,7 @@ import { MAPKIT_JWT } from './config/mapkit.js';
 import { brandInitial, escapeHtml } from './frame.js';
 import { actionIconMarkup } from './icons.js';
 import { t } from './i18n.js';
+import { attributionInset, locateCamera, locateOutcome, readPosition, withTimeout } from './map-locate.js';
 import { formatInstagramUrl } from './staff.js';
 
 let mapInstance = null;
@@ -11,6 +12,9 @@ let storeMarkers = [];
 let mapGeneration = 0;
 let sheetListener = null;
 let userDot = null;
+let leafletUserDot = null;
+let userLocationFix = null;
+let mapFollowsUser = false;
 let mapkitPromise = null;
 let mapkitUnavailable = false;
 let fallbackWarned = false;
@@ -118,10 +122,18 @@ function hideMapChrome(emptyMessage) {
   }
 }
 
-function safeTopPx() {
-  const raw = getComputedStyle(document.documentElement).getPropertyValue('--safe-top') || '0';
+function safeInsetPx(name) {
+  const raw = getComputedStyle(document.documentElement).getPropertyValue(name) || '0';
   const parsed = parseFloat(raw);
   return Number.isFinite(parsed) ? parsed : 0;
+}
+
+function safeTopPx() {
+  return safeInsetPx('--safe-top');
+}
+
+function safeBottomPx() {
+  return safeInsetPx('--safe-bottom');
 }
 
 function sheetInset(container) {
@@ -234,6 +246,7 @@ function teardownEngine() {
   mapEngine = null;
   storeMarkers = [];
   userDot = null;
+  leafletUserDot = null;
   if (!instance) return;
   try {
     if (engine === 'leaflet') {
@@ -256,8 +269,11 @@ export function destroyMap() {
   mapGeneration += 1;
   if (sheetListener) {
     window.removeEventListener('boutique-sheet-top', sheetListener);
+    window.removeEventListener('resize', sheetListener);
     sheetListener = null;
   }
+  userLocationFix = null;
+  mapFollowsUser = false;
   teardownEngine();
 }
 
@@ -265,13 +281,90 @@ function bindLocate() {
   document.getElementById('map-locate-btn')?.addEventListener('click', () => locateUser());
 }
 
+function readAttributionLayout(container) {
+  const height = container?.clientHeight || window.innerHeight || 0;
+  const appEl = document.getElementById('app');
+  const rootTop = appEl ? appEl.getBoundingClientRect().top : 0;
+  const tabs = appEl?.querySelector('.home-tabs');
+  const grab = appEl?.querySelector('.stay-sheet-grab');
+  const tabTop = tabs ? Math.round(tabs.getBoundingClientRect().top - rootTop) : NaN;
+  return {
+    safeTop: safeTopPx(),
+    safeBottom: safeBottomPx(),
+    sidebar: false,
+    mapHeight: Math.round(height),
+    tabTop,
+    grabHeight: Math.round(grab?.offsetHeight || 0),
+  };
+}
+
+function logoPaddingValue(container) {
+  return attributionInset(readAttributionLayout(container));
+}
+
+/** Parks the Apple logo. This inset does not follow the bottom sheet. */
+function applyLogoPadding(container) {
+  if (mapEngine !== 'mapkit' || !mapInstance || !window.mapkit?.Padding) return;
+  const inset = logoPaddingValue(container);
+  try {
+    const current = mapInstance.padding;
+    if (
+      current &&
+      current.top === inset.top &&
+      current.right === inset.right &&
+      current.bottom === inset.bottom &&
+      current.left === inset.left
+    ) {
+      return;
+    }
+    mapInstance.padding = new window.mapkit.Padding(inset.top, inset.right, inset.bottom, inset.left);
+  } catch (err) {
+    console.warn('MapKit could not place attribution', err);
+  }
+}
+
+function releaseUserFocus() {
+  mapFollowsUser = false;
+  userLocationFix = null;
+}
+
+function centerOnUser(lat, lng, animate) {
+  if (!mapInstance) return;
+  const camera = locateCamera(lat, lng);
+  if (mapEngine === 'mapkit' && window.mapkit) {
+    const coordinate = new window.mapkit.Coordinate(lat, lng);
+    if (!userDot) placeUserDot(coordinate);
+    else userDot.coordinate = coordinate;
+    const region = new window.mapkit.CoordinateRegion(
+      coordinate,
+      new window.mapkit.CoordinateSpan(camera.span, camera.span),
+    );
+    if (animate && typeof mapInstance.setRegionAnimated === 'function') mapInstance.setRegionAnimated(region);
+    else mapInstance.region = region;
+    return;
+  }
+  if (mapEngine === 'leaflet') {
+    if (!leafletUserDot) placeLeafletUser(lat, lng);
+    else leafletUserDot.setLatLng([lat, lng]);
+    if (animate && typeof mapInstance.flyTo === 'function') mapInstance.flyTo([lat, lng], camera.zoom, { duration: 0.6 });
+    else mapInstance.setView([lat, lng], camera.zoom);
+  }
+}
+
 function applyMapPadding(animate) {
   const container = document.getElementById('restaurant-map');
   if (!container || !mapInstance) return;
+  if (mapEngine === 'mapkit') applyLogoPadding(container);
+  if (mapFollowsUser && userLocationFix) {
+    centerOnUser(userLocationFix.lat, userLocationFix.lng, !!animate);
+    return;
+  }
   const inset = sheetInset(container);
   if (mapEngine === 'mapkit') {
+    // Frame pins above the sheet only. map.padding stays on the stable
+    // attribution inset; assigning the sheet inset here is what made the
+    // Apple logo travel with the drawer.
     const padding = new window.mapkit.Padding(inset.top, inset.right, inset.bottom, inset.left);
-    mapInstance.padding = padding;
     const items = [...storeMarkers];
     if (userDot) items.push(userDot);
     if (!items.length) return;
@@ -359,8 +452,8 @@ function loadMapKit() {
 
 function mountMapKit(container, stores, city, { onOpenStore }) {
   const mapkit = window.mapkit;
-  const inset = sheetInset(container);
-  const padding = new mapkit.Padding(inset.top, inset.right, inset.bottom, inset.left);
+  const logo = logoPaddingValue(container);
+  const padding = new mapkit.Padding(logo.top, logo.right, logo.bottom, logo.left);
   const center = new mapkit.Coordinate(city.center.lat, city.center.lng);
   const span = new mapkit.CoordinateSpan(0.08, 0.08);
   const options = {
@@ -386,7 +479,10 @@ function mountMapKit(container, stores, city, { onOpenStore }) {
   const selectPin = (annotation, selected) => {
     annotation?.element?.classList.toggle('is-selected', selected);
   };
-  map.addEventListener('select', (event) => selectPin(event.annotation, true));
+  map.addEventListener('select', (event) => {
+    selectPin(event.annotation, true);
+    if (storeMarkers.includes(event.annotation)) releaseUserFocus();
+  });
   map.addEventListener('deselect', (event) => selectPin(event.annotation, false));
 
   const addPin = (lat, lng, label, count, callout) => {
@@ -475,7 +571,10 @@ function mountLeaflet(container, stores, city, { onOpenStore }) {
       });
       const popup = cityCallout(place, cityStores, onOpenStore);
       marker.bindPopup(popup, { className: 'map-popup', maxWidth: 260 });
-      marker.on('popupopen', () => marker.getElement()?.querySelector('.stay-pin')?.classList.add('is-selected'));
+      marker.on('popupopen', () => {
+        marker.getElement()?.querySelector('.stay-pin')?.classList.add('is-selected');
+        releaseUserFocus();
+      });
       marker.on('popupclose', () => marker.getElement()?.querySelector('.stay-pin')?.classList.remove('is-selected'));
       marker.addTo(mapInstance);
       storeMarkers.push(marker);
@@ -487,7 +586,10 @@ function mountLeaflet(container, stores, city, { onOpenStore }) {
       });
       const popup = storeCallout(store, onOpenStore);
       marker.bindPopup(popup, { className: 'map-popup', maxWidth: 260 });
-      marker.on('popupopen', () => marker.getElement()?.querySelector('.stay-pin')?.classList.add('is-selected'));
+      marker.on('popupopen', () => {
+        marker.getElement()?.querySelector('.stay-pin')?.classList.add('is-selected');
+        releaseUserFocus();
+      });
       marker.on('popupclose', () => marker.getElement()?.querySelector('.stay-pin')?.classList.remove('is-selected'));
       marker.addTo(mapInstance);
       storeMarkers.push(marker);
@@ -498,6 +600,48 @@ function mountLeaflet(container, stores, city, { onOpenStore }) {
   applyMapPadding(false);
   bindLocate();
   setTimeout(() => mapInstance?.invalidateSize(), 100);
+}
+
+function placeLeafletUser(lat, lng) {
+  if (!mapInstance || mapEngine !== 'leaflet' || !window.L) return;
+  if (leafletUserDot) mapInstance.removeLayer(leafletUserDot);
+  leafletUserDot = window.L.circleMarker([lat, lng], {
+    radius: 8,
+    color: '#ffffff',
+    weight: 2,
+    fillColor: '#0a84ff',
+    fillOpacity: 1,
+  }).addTo(mapInstance);
+}
+
+function setMapStatus(message, tone) {
+  const statusEl = document.getElementById('map-status');
+  if (!statusEl) return;
+  if (!message) {
+    statusEl.textContent = '';
+    statusEl.hidden = true;
+    delete statusEl.dataset.tone;
+    return;
+  }
+  statusEl.textContent = message;
+  if (tone) statusEl.dataset.tone = tone;
+  else delete statusEl.dataset.tone;
+  statusEl.hidden = false;
+}
+
+function statusForOutcome(outcome) {
+  if (!outcome?.clear) return;
+  if (outcome.kind === 'ok') {
+    setMapStatus('');
+    return;
+  }
+  const key =
+    outcome.kind === 'denied'
+      ? 'Location permission denied'
+      : outcome.kind === 'timeout'
+        ? 'Location timed out'
+        : 'Location unavailable';
+  setMapStatus(t(key), outcome.tone || 'warn');
 }
 
 function placeUserDot(coordinate) {
@@ -514,39 +658,44 @@ function placeUserDot(coordinate) {
   mapInstance.addAnnotation(userDot);
 }
 
-function locateUser() {
+async function locateUser() {
   const btn = document.getElementById('map-locate-btn');
-  const statusEl = document.getElementById('map-status');
-  if (!navigator.geolocation || !mapInstance) return;
+  if (!mapInstance) return;
+  const generation = mapGeneration;
+  const native = window.BoutiqueNative;
   btn?.classList.add('is-busy');
   if (btn) btn.disabled = true;
+  setMapStatus(t('Finding your location…'), 'info');
   const finish = () => {
     btn?.classList.remove('is-busy');
     if (btn) btn.disabled = false;
   };
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      const { latitude: lat, longitude: lng } = pos.coords;
-      if (mapEngine === 'mapkit' && window.mapkit) {
-        placeUserDot(new window.mapkit.Coordinate(lat, lng));
-        applyMapPadding(true);
-      } else if (mapEngine === 'leaflet') {
-        const points = [[lat, lng], ...storeMarkers.map((marker) => [marker.getLatLng().lat, marker.getLatLng().lng])];
-        mapInstance.fitBounds(window.L.latLngBounds(points), { padding: [36, 36], maxZoom: 14 });
-      }
-      if (statusEl) statusEl.hidden = true;
-      finish();
-    },
-    () => {
-      if (statusEl) {
-        statusEl.textContent = t('Location unavailable');
-        statusEl.dataset.tone = 'warn';
-        statusEl.hidden = false;
-      }
-      finish();
-    },
-    { enableHighAccuracy: true, timeout: 10000 },
-  );
+  try {
+    const position = await withTimeout(
+      readPosition({
+        native: !!native?.isNative,
+        platform: native?.platform || '',
+        readNative: () => native?.currentPosition?.(),
+        geolocation: typeof navigator !== 'undefined' ? navigator.geolocation : null,
+      }),
+    );
+    if (generation !== mapGeneration || !mapInstance) {
+      setMapStatus('');
+      return;
+    }
+    centerOnUser(position.lat, position.lng, true);
+    userLocationFix = { lat: position.lat, lng: position.lng };
+    mapFollowsUser = true;
+    statusForOutcome(locateOutcome(null));
+  } catch (err) {
+    if (generation !== mapGeneration) {
+      setMapStatus('');
+      return;
+    }
+    statusForOutcome(locateOutcome(err));
+  } finally {
+    finish();
+  }
 }
 
 export async function initStoreMap(stores, city, { onOpenStore } = {}) {
@@ -561,6 +710,7 @@ export async function initStoreMap(stores, city, { onOpenStore } = {}) {
   };
   sheetListener = onSheet;
   window.addEventListener('boutique-sheet-top', onSheet);
+  window.addEventListener('resize', onSheet);
 
   const alive = () => generation === mapGeneration && container.isConnected;
 

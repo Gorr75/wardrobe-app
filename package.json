@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "node scripts/test-map-locate.mjs",
     "preview": "vite preview",
     "icons": "python3 scripts/generate-app-icons.py",
     "cap:sync": "CAPACITOR=1 npm run build && npx cap sync ios",
