@@ -465,7 +465,7 @@
   border-radius: 22px 22px 0 0;
   box-shadow: 0 -16px 40px rgba(8, 10, 16, 0.38);
   overflow: hidden;
-  touch-action: none;
+  touch-action: pan-y;
   transition: top 0.34s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
