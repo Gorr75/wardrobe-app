@@ -219,6 +219,9 @@ export function bindStaySheet(app) {
   const onDown = (event) => {
     if (event.button != null && event.button !== 0) return;
     startOnGrab = !!event.target.closest('.stay-sheet-grab');
+    // A tap on a field or button must not become a sheet drag.
+    // On iPhone that cancelled the click, so search and filter controls did nothing.
+    if (!startOnGrab && event.target.closest('input, textarea, select, button, a, label, [role="button"]')) return;
     const expanded = sheet.classList.contains('is-full');
     if (!startOnGrab && expanded && scroll.scrollTop > 2) return;
     tracking = true;

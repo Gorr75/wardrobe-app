@@ -9,7 +9,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
 
         window = UIWindow(windowScene: windowScene)
         window?.backgroundColor = UIColor(red: 16 / 255, green: 14 / 255, blue: 12 / 255, alpha: 1)
-        window?.rootViewController = CAPBridgeViewController()
+        window?.rootViewController = BoutiqueBridgeViewController()
         window?.makeKeyAndVisible()
 
         SceneDelegateProxy.shared.scene(scene, willConnectTo: session, options: connectionOptions)
