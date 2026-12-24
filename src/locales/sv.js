@@ -57,6 +57,8 @@ export default {
     'Det gick inte att importera filen. Kontrollera att det är en giltig säkerhetskopia från Boutique Journal.',
   'Could not import that list file.': 'Det gick inte att importera den listfilen.',
   'Could not load that photo.': 'Det gick inte att läsa det fotot.',
+  'Could not parse that list file.': 'Det gick inte att läsa listfilen som JSON.',
+  'Could not read that list file.': 'Det gick inte att läsa den listfilen.',
   'Could not save the backup. Please try again.': 'Det gick inte att spara säkerhetskopian. Försök igen.',
   'Custom': 'Egen',
   'Custom brand': 'Eget varumärke',
@@ -207,6 +209,11 @@ export default {
     'Svep vänster på köp för att radera · Tryck på fotot för att lägga till eller visa',
   'Swipe left on staff to delete': 'Svep vänster på personal för att radera',
   'Swipe left to log a visit or delete': 'Svep vänster för att logga ett besök eller radera',
+  'That list file has a malformed boutique entry.': 'Listfilen innehåller en ogiltig butikspost.',
+  'That list file has too many boutiques. Choose a list with 2,000 boutiques or fewer.':
+    'Listfilen har för många butiker. Välj en lista med högst 2 000 butiker.',
+  'That list file is too large. Choose a file under 10 MB.':
+    'Listfilen är för stor. Välj en fil under 10 MB.',
   'Take a photo or choose from your library': 'Ta ett foto eller välj från bildbiblioteket',
   'Take photo': 'Ta foto',
   'Theme': 'Tema',

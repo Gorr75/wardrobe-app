@@ -57,6 +57,8 @@ export default {
     'Impossible d’importer ce fichier. Vérifiez qu’il s’agit d’une sauvegarde Boutique Journal.',
   'Could not import that list file.': 'Impossible d’importer ce fichier de liste.',
   'Could not load that photo.': 'Impossible de charger cette photo.',
+  'Could not parse that list file.': 'Impossible de lire ce fichier de liste en JSON.',
+  'Could not read that list file.': 'Impossible de lire ce fichier de liste.',
   'Could not save the backup. Please try again.': 'Impossible d’enregistrer la sauvegarde. Réessayez.',
   'Custom': 'Personnalisé',
   'Custom brand': 'Marque personnalisée',
@@ -207,6 +209,11 @@ export default {
     'Balayez vers la gauche sur un achat pour le supprimer · Touchez la photo pour l’ajouter ou la voir',
   'Swipe left on staff to delete': 'Balayez vers la gauche sur une personne pour la supprimer',
   'Swipe left to log a visit or delete': 'Balayez vers la gauche pour enregistrer une visite ou supprimer',
+  'That list file has a malformed boutique entry.': 'Ce fichier de liste contient une boutique invalide.',
+  'That list file has too many boutiques. Choose a list with 2,000 boutiques or fewer.':
+    'Ce fichier de liste contient trop de boutiques. Choisissez une liste de 2 000 boutiques ou moins.',
+  'That list file is too large. Choose a file under 10 MB.':
+    'Ce fichier de liste est trop volumineux. Choisissez un fichier de moins de 10 Mo.',
   'Take a photo or choose from your library': 'Prenez une photo ou choisissez-en une dans votre photothèque',
   'Take photo': 'Prendre une photo',
   'Theme': 'Thème',
