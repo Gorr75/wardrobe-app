@@ -2,6 +2,16 @@ import { escapeHtml } from './frame.js';
 import { localeTag, t } from './i18n.js';
 import { imageTagMarkup } from './photos.js';
 
+export function requirePurchaseId(purchase) {
+  if (!purchase || typeof purchase !== 'object' || Array.isArray(purchase)) {
+    throw new Error('Invalid purchase record in backup');
+  }
+  if (typeof purchase.id !== 'string' || !purchase.id.trim()) {
+    throw new Error('Purchase records in a backup must have a valid id');
+  }
+  return purchase.id.trim();
+}
+
 export function normalizePurchase(purchase) {
   const purchasedAt =
     typeof purchase.purchasedAt === 'number'

@@ -55,6 +55,16 @@ export function setStaffRoleFilter(next) {
   else localStorage.removeItem(STAFF_ROLE_FILTER_KEY);
 }
 
+export function requireStaffId(member) {
+  if (!member || typeof member !== 'object' || Array.isArray(member)) {
+    throw new Error('Invalid staff record in backup');
+  }
+  if (typeof member.id !== 'string' || !member.id.trim()) {
+    throw new Error('Staff records in a backup must have a valid id');
+  }
+  return member.id.trim();
+}
+
 export function normalizeStaff(member) {
   return {
     id: member.id,

@@ -98,6 +98,8 @@ import {
   exportShareListFile,
   getShareScopeStores,
   importSharedList,
+  readSharedListFile,
+  sharedListImportErrorMessage,
 } from './share-list.js';
 import { applyStoredLanguage, countryName, getLanguage, LANGUAGES, localeTag, setLanguage, t } from './i18n.js';
 import { hapticLight, isNativeApp } from './native.js';
@@ -2119,13 +2121,12 @@ function renderSettingsView() {
     shareListImport.value = '';
     if (!file) return;
     try {
-      const text = await file.text();
-      const payload = JSON.parse(text);
+      const payload = await readSharedListFile(file);
       const result = importSharedList(state.data, payload);
       saveData(state.data);
       alert(t('Imported {total} boutiques ({added} new, {updated} updated).', result));
     } catch (err) {
-      alert(t('Could not import that list file.'));
+      alert(t(sharedListImportErrorMessage(err)));
       console.error(err);
     }
   });

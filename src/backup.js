@@ -115,7 +115,12 @@ export async function exportAllData(data, { silent = false, auto = false } = {})
 }
 
 export async function importAllData(file) {
-  const text = await file.text();
+  let text;
+  try {
+    text = await file.text();
+  } catch {
+    throw new Error('Could not read the backup file');
+  }
   let parsed;
   try {
     parsed = JSON.parse(text);
